@@ -1,0 +1,76 @@
+Architecture
+
+ We cannot run the packet sniffer on the same thread as the GUI. The GUI runs an infinite loop (mainloop),
+ and the sniffer runs a blocking operation (sniff).if you combine them, the window will freeze immediately.
+
+The solution: Producer-Consumer pattern
+  1. The Backend(Producer):A background threead runs Scapy.It captures a packet, extracts the source IP, and resolves the location,
+  it pushes this data object into a Thread-Safe Queue 
+
+  2. The Frontend(Consumer): The customtkinter app uses the .after() method(a non-blocking timer) to poll the Queue every 100ms.
+  If data is present,it pops it and updates the map.
+
+Why a Queue? Python's queue.Queue is atomic and thread-safe. You don't need to manually manage locks or semaphores, preventing race conditions where the GUI tries to read memory while the sniffer is writing to it.
+
+Python Libraries (pip):
+  Scapy:for packet sniffing
+  Customtkinter:for a modern UI look 
+  tkintermapview:a library specifically designed to render OpenStreetMap tiles in tkinter 
+  Maxminddb-geolite2: Provides a helper to access the GeoLite2 database without manually downloading the .mmdb file every time.
+
+The DSA implementation:
+  1.LRU Cache (Least Recently Used)
+    Network traffic often comes from the same IPs repeatedly (e.g., watching a YouTube video). 
+    Querying the Geo database for the same IP 1000 times a second is inefficient. We will cache the result.
+
+  2.Circular Buffer(Packet Stream)
+    We want to display a "Live Feed" log in the GUI. We don't want this list to grow infinitely and eat your RAM. 
+    We only care about the last 50 packets.
+
+Coding Stage:
+  1.The DSA implementation(LRU & Buffer)
+    it will go into a file called:(utils.py), 
+    where LRU
+      Stores IP location data.
+      If cache is full (capacity), removes the least recently used item (first item).
+    Buffer
+      Circular buffer to store the last N packet summaries for the UI log.
+
+  2.The Backend
+  it will be the:(main.py)
+  1)The PacketSniffer Class skeleton
+    Class Definition: Create class PacketSniffer(threading.Thread)
+
+    __init__:
+
+      Accept data_queue as an argument.
+
+      Call super().__init__() (This initializes the Thread part).
+
+      Save self.data_queue = data_queue.
+
+      Set self.running = True (We use this flag to stop the thread later).
+
+      Initialize the GeoIP reader: self.geo_reader = geolite2.reader().
+
+      Initialize your Cache: self.cache = LRUCache(capacity=500).
+    
+   helper method(get_geoip)
+    check cache , database lookup
+
+  the callback(packet_callback) 
+    this runs for every single packet sees 
+
+  main loop(run)
+    standard threading method
+
+
+
+Debuging:
+  Root has permission to sniff packets (Network Card).
+  Root does not have permission to draw windows on your screen (Wayland/Hyprland Display Server).
+    Your screen belongs to your user (kot), and for security, Linux blocks Root from hijacking your display.
+  
+
+
+  
